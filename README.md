@@ -64,17 +64,19 @@ You need a Google account, a GitHub account, and a Supabase account (sign up at 
 17. In Supabase, go to **Authentication** > **URL Configuration**.
     - **Site URL**: your full page address from step 16, for example `https://your-github-name.github.io/member-records-update/`.
     - **Redirect URLs**: click **Add URL** and add the same address. Click **Save**.
+18. Turn on the blocklist sign-in check: go to **Authentication** > **Hooks**, click **Add hook**, and choose **Customize Access Token (JWT) Claims**. Pick **Postgres**, schema `public`, function `custom_access_token_hook`, then click **Create hook**. Now blocked emails cannot finish signing in at all. (Without this step, blocked people can still sign in to Google but only see "This account is blocked" and no data.)
 
 ### Part F. Try it
 
-18. Open your page address on your phone. Tap **Sign in with Google** and choose the email you put in `schema.sql`.
-19. Tap **Clerk tools** > **Import members**. Paste rows copied from Excel (Surname, First name, Barangay) or choose a CSV file, then tap **Import**. A header row is fine. Importing the same list again does not create duplicates and does not touch saved requests.
-20. Tap **Who can sign in**. Add the staff emails, one per line, as **Member** or **Clerk**, then tap **Add**. Each person can now sign in with that Google account. Anyone else sees "Not on the list".
+19. Open your page address on your phone. Tap **Sign in with Google** and choose the email you put in `schema.sql`.
+20. Tap **Clerk tools** > **Import members**. Paste rows copied from Excel (Surname, First name, Barangay) or choose a CSV file, then tap **Import**. A header row is fine. Importing the same list again does not create duplicates and does not touch saved requests.
+21. Tap **Who can sign in**. Add the staff emails, one per line, as **Member** or **Clerk**, then tap **Add**. Each person can now sign in with that Google account. Anyone else sees "Not on the list".
 
 ## Daily use
 
 - **Staff**: search or pick a barangay, tap a name, write what needs updating and your name, tap **Save request**. Your name is remembered on that phone.
 - **Clerk**: **Clerk tools** > **Update requests** shows pending requests grouped by barangay and member. Use **Download CSV** (opens correctly in Excel, including ñ) or **Copy for Excel**. After updating the master records, tap **Mark shown as done**. Tick **Include requests already marked done** to see older ones.
+- **Blocking someone**: **Clerk tools** > **Blocked**. Add their Google email (and a reason if you like) and tap **Block**. They lose access to the data right away, and a phone that is already signed in is cut off within an hour. Blocking wins even if the email is still on the sign-in list. Tap **Unblock** to undo. A clerk cannot block their own email.
 
 ## Good to know
 
@@ -94,7 +96,7 @@ This runs a stand-in for Supabase in Docker, so you can try everything without t
    bash local/start.sh
    ```
 
-   It creates a fresh database, loads `schema.sql` and `seed.sql`, and runs 38 access-rule tests. Every line should start with `PASS`.
+   It creates a fresh database, loads `schema.sql` and `seed.sql`, and runs 55 access-rule tests. Every line should start with `PASS`.
 3. Run:
 
    ```bash

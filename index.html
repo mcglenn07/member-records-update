@@ -19,7 +19,7 @@ input[type=search]{flex:1 1 100%}
 select{flex:1 1 140px}
 button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px}
 button.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
-button.small{min-height:36px;padding:6px 10px;font-size:14px}
+button.small{min-height:36px;padding:6px 10px;font-size:14px;white-space:nowrap}
 button:disabled{opacity:.5;cursor:default}
 main{padding:10px 14px 80px;max-width:760px;margin:0 auto}
 .center{max-width:420px;margin:12vh auto;padding:0 20px;text-align:center}
@@ -120,6 +120,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-a
     <button id="tabNotes" class="on">Update requests</button>
     <button id="tabImport">Import members</button>
     <button id="tabAccess">Who can sign in</button>
+    <button id="tabBlocked">Blocked</button>
   </div>
   <div id="paneNotes">
     <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="incDone" style="padding:0"> Include requests already marked done</label>
@@ -149,6 +150,15 @@ th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-a
     <div class="msg" id="accMsg"></div>
     <div class="tblwrap" style="margin-top:8px"><table><tbody id="accBody"></tbody></table></div>
   </div>
+  <div id="paneBlocked" hidden>
+    <p class="hint">Blocked Google emails cannot sign in or see anything, even if they are on the sign-in list. Add one email per line.</p>
+    <textarea id="blkText" placeholder="name@gmail.com" style="min-height:80px"></textarea>
+    <label for="blkReason">Reason (optional, only clerks see it)</label>
+    <input class="field" id="blkReason" maxlength="200" placeholder="Example: no longer working here">
+    <div class="actions" style="justify-content:flex-start"><button class="primary" id="blkAdd">Block</button></div>
+    <div class="msg" id="blkMsg"></div>
+    <div class="tblwrap" style="margin-top:8px"><table><tbody id="blkBody"></tbody></table></div>
+  </div>
   <div class="actions"><button id="cClose">Close</button></div>
 </div></div>
 
@@ -163,7 +173,7 @@ var SUPABASE_KEY = "PASTE_PUBLISHABLE_OR_ANON_KEY";
 
 (function(){
 var $=function(id){return document.getElementById(id)};
-var sb, session=null, myEmail="", role=null, members=[], notes=[], users=[], current=null, loadedFor="";
+var sb, session=null, myEmail="", role=null, members=[], notes=[], users=[], blocked=[], current=null, loadedFor="";
 /* Spanish rules put ñ right after n, the way Philippine name lists are sorted.
    Spaces are ignored, so "De la Cruz" and "Dela Cruz" sit together. */
 var collator=new Intl.Collator("es",{sensitivity:"base",numeric:true,ignorePunctuation:true});
@@ -204,7 +214,10 @@ async function loadMembers(){
 async function loadNotes(){
   notes=(await fetchAll("notes","id")).map(function(n){n.at=Date.parse(n.created_at);return n});
 }
-async function loadUsers(){users=await fetchAll("app_users","email"); renderUsers()}
+async function loadUsers(){
+  var r=await Promise.all([fetchAll("app_users","email"),fetchAll("blocked_emails","email")]);
+  users=r[0]; blocked=r[1]; renderUsers(); renderBlocked();
+}
 async function refreshAll(){
   $("status").textContent="Loading members...";
   try{await Promise.all([loadMembers(),loadNotes()])}catch(e){$("status").textContent="Could not load: "+errText(e);return}
@@ -398,7 +411,8 @@ async function doImport(){
 function renderUsers(){
   var tb=$("accBody"); tb.textContent="";
   users.forEach(function(u){
-    var tr=el("tr"); tr.appendChild(el("td",null,u.email)); tr.appendChild(el("td",null,u.role));
+    var isB=blocked.some(function(b){return b.email===u.email});
+    var tr=el("tr"); tr.appendChild(el("td",null,u.email)); tr.appendChild(el("td",null,u.role+(isB?", blocked":"")));
     var td=el("td");
     if(u.email!==myEmail){
       var b=el("button","small","Remove"); b.type="button";
@@ -423,25 +437,59 @@ async function addUsers(){
   loadUsers();
 }
 
+/* ---------- clerk: blocklist ---------- */
+function renderBlocked(){
+  var tb=$("blkBody"); tb.textContent="";
+  if(!blocked.length){var tr=el("tr");tr.appendChild(el("td","hint","Nobody is blocked."));tb.appendChild(tr);return}
+  blocked.forEach(function(b){
+    var tr=el("tr"), td=el("td"); td.appendChild(el("div",null,b.email));
+    td.appendChild(el("div","hint",(b.reason?b.reason+" · ":"")+"Blocked "+fmt(Date.parse(b.blocked_at))));
+    tr.appendChild(td);
+    var act=el("td"), x=el("button","small","Unblock"); x.type="button";
+    x.addEventListener("click",async function(){
+      if(!x.dataset.sure){x.dataset.sure="1";x.textContent="Tap again";return}
+      var r=await sb.from("blocked_emails").delete().eq("email",b.email);
+      if(r.error){$("blkMsg").textContent=errText(r.error);$("blkMsg").className="msg err";return}
+      $("blkMsg").className="msg"; $("blkMsg").textContent="Unblocked "+b.email+"."; loadUsers();
+    });
+    act.appendChild(x); tr.appendChild(act); tb.appendChild(tr);
+  });
+}
+async function addBlocked(){
+  var msg=$("blkMsg"); msg.className="msg";
+  var typed=$("blkText").value.split(/[\s,;]+/).map(function(x){return x.trim().toLowerCase()}).filter(Boolean);
+  var emails=typed.filter(function(x,i,a){return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)&&x!==myEmail&&a.indexOf(x)===i});
+  var skipped=typed.length-emails.length;
+  if(!emails.length){msg.textContent="Enter at least one valid email (not your own).";msg.className="msg err";return}
+  var reason=$("blkReason").value.trim().slice(0,200);
+  var r=await sb.from("blocked_emails").upsert(emails.map(function(e){return {email:e,reason:reason}}),{onConflict:"email",ignoreDuplicates:true});
+  if(r.error){msg.textContent=errText(r.error);msg.className="msg err";return}
+  $("blkText").value=""; $("blkReason").value="";
+  msg.textContent="Blocked "+emails.length+". They lose access right away and cannot sign in again."+(skipped?" Skipped "+skipped+" (not a valid email, typed twice, or your own).":"");
+  loadUsers();
+}
+
 /* ---------- auth + wiring ---------- */
 function closeSheets(){$("memberOv").classList.remove("open");$("clerkOv").classList.remove("open");current=null}
 function clearData(){
-  loadedFor=""; role=null; members=[]; notes=[]; users=[]; current=null;
-  closeSheets(); $("list").textContent=""; $("accBody").textContent=""; $("exBody").textContent="";
+  loadedFor=""; role=null; members=[]; notes=[]; users=[]; blocked=[]; current=null;
+  closeSheets(); $("list").textContent=""; $("accBody").textContent=""; $("blkBody").textContent=""; $("exBody").textContent="";
 }
 async function route(){
   if(!session){clearData();show("screenLogin");return}
   myEmail=(session.user.email||"").toLowerCase();
   if(loadedFor===session.user.id)return;
   loadedFor=session.user.id;
-  var r=await sb.from("app_users").select("role").eq("email",myEmail).maybeSingle();
-  if(r.error||!r.data){
+  var r=await sb.rpc("my_access");
+  if(r.error||r.data!=="clerk"&&r.data!=="member"){
     loadedFor=""; show("screenDenied");
-    $("deniedTitle").textContent=r.error?"Could not check your access":"Not on the list";
-    $("deniedText").textContent=r.error?"Check your internet connection, then sign out and sign in again. ("+errText(r.error)+")":myEmail+" is not on the list. Ask the clerk to add this email, or sign out and use a different Google account.";
+    $("deniedTitle").textContent=r.error?"Could not check your access":r.data==="blocked"?"This account is blocked":"Not on the list";
+    $("deniedText").textContent=r.error?"Check your internet connection, then sign out and sign in again. ("+errText(r.error)+")":
+      r.data==="blocked"?myEmail+" has been blocked. Ask the clerk if you think this is a mistake.":
+      myEmail+" is not on the list. Ask the clerk to add this email, or sign out and use a different Google account.";
     return;
   }
-  role=r.data.role; $("clerkBtn").hidden=!isClerk(); show("screenApp"); refreshAll();
+  role=r.data; $("clerkBtn").hidden=!isClerk(); show("screenApp"); refreshAll();
 }
 async function signOut(){await sb.auth.signOut({scope:"local"}); session=null; clearData(); show("screenLogin")}
 
@@ -449,6 +497,14 @@ function init(){
   if(!window.supabase||SUPABASE_URL.indexOf("PASTE")===0){
     show("screenLogin"); $("btnGoogle").disabled=true;
     $("loginMsg").textContent=window.supabase?"Setup not finished: paste your Supabase URL and key into this file.":"Could not load the sign-in library. Check your connection."; $("loginMsg").className="msg err"; return;
+  }
+  /* If Google sign-in was refused (for example a blocked email), Supabase sends
+     the reason back in the address. Show it, then tidy the address. */
+  var back=new URLSearchParams(location.search+"&"+location.hash.replace(/^#/,""));
+  if(back.get("error_description")||back.get("error")){
+    $("loginMsg").textContent="Sign-in did not finish: "+(back.get("error_description")||back.get("error"));
+    $("loginMsg").className="msg err";
+    history.replaceState(null,"",location.pathname);
   }
   sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   /* Fires once on load with the saved session (or none), then on every sign in or out. */
@@ -468,13 +524,15 @@ $("cClose").addEventListener("click",function(){$("clerkOv").classList.remove("o
 $("mClose").addEventListener("click",function(){$("memberOv").classList.remove("open");current=null});
 $("mSave").addEventListener("click",saveNote);
 function tab(name){
-  [["Notes","paneNotes"],["Import","paneImport"],["Access","paneAccess"]].forEach(function(p){$(p[1]).hidden=(p[0]!==name);$("tab"+p[0]).className=(p[0]===name?"on":"")});
-  if(name==="Access")loadUsers().catch(function(e){$("accMsg").textContent=errText(e)});
+  [["Notes","paneNotes"],["Import","paneImport"],["Access","paneAccess"],["Blocked","paneBlocked"]].forEach(function(p){$(p[1]).hidden=(p[0]!==name);$("tab"+p[0]).className=(p[0]===name?"on":"")});
+  if(name==="Access"||name==="Blocked")loadUsers().catch(function(e){$(name==="Access"?"accMsg":"blkMsg").textContent=errText(e)});
   if(name==="Notes")renderExport();
 }
 $("tabNotes").addEventListener("click",function(){tab("Notes")});
 $("tabImport").addEventListener("click",function(){tab("Import")});
 $("tabAccess").addEventListener("click",function(){tab("Access")});
+$("tabBlocked").addEventListener("click",function(){tab("Blocked")});
+$("blkAdd").addEventListener("click",addBlocked);
 $("incDone").addEventListener("change",renderExport);
 $("exCsv").addEventListener("click",doCsv); $("exCopy").addEventListener("click",doCopy); $("exDone").addEventListener("click",doMarkDone);
 $("impGo").addEventListener("click",doImport); $("accAdd").addEventListener("click",addUsers);

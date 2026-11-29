@@ -38,33 +38,56 @@ create table if not exists public.notes (
 );
 create index if not exists notes_member_id_idx on public.notes (member_id);
 
+-- Blocked emails cannot sign in or see anything, even if they are on app_users.
+create table if not exists public.blocked_emails (
+  email text primary key check (email = lower(trim(email)) and email like '%_@_%'),
+  reason text not null default '' check (length(reason) <= 200),
+  blocked_at timestamptz not null default now()
+);
+
 -- ---------- access checks ----------
 -- security definer lets these read app_users without tripping its own rules.
 
+create or replace function public.is_blocked() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.blocked_emails where email = public.current_email());
+$$;
+
 create or replace function public.is_allowed() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.app_users where email = public.current_email());
+  select exists (select 1 from public.app_users where email = public.current_email())
+     and not public.is_blocked();
 $$;
 
 create or replace function public.is_clerk() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.app_users where email = public.current_email() and role = 'clerk');
+  select exists (select 1 from public.app_users where email = public.current_email() and role = 'clerk')
+     and not public.is_blocked();
+$$;
+
+-- What the page shows after sign in: 'clerk', 'member', 'blocked', or nothing (not on the list).
+create or replace function public.my_access() returns text
+language sql stable security definer set search_path = '' as $$
+  select case when public.is_blocked() then 'blocked'
+    else (select role from public.app_users where email = public.current_email()) end;
 $$;
 
 -- ---------- table permissions ----------
 -- Visitors who are not signed in get nothing. Signed-in users get only the
 -- columns they need; the row rules below decide which rows.
 
-revoke all on public.members, public.app_users, public.notes from anon, authenticated;
+revoke all on public.members, public.app_users, public.notes, public.blocked_emails from anon, authenticated;
 
 grant select, insert, update, delete on public.members to authenticated;
 grant select, delete on public.notes to authenticated;
 grant insert (member_id, text, by_name, by_email) on public.notes to authenticated;
 grant update (text, done) on public.notes to authenticated;
 grant select, insert, update, delete on public.app_users to authenticated;
+grant select, delete on public.blocked_emails to authenticated;
+grant insert (email, reason) on public.blocked_emails to authenticated;
 
-revoke all on function public.current_email(), public.is_allowed(), public.is_clerk() from public, anon;
-grant execute on function public.current_email(), public.is_allowed(), public.is_clerk() to authenticated;
+revoke all on function public.current_email(), public.is_blocked(), public.is_allowed(), public.is_clerk(), public.my_access() from public, anon;
+grant execute on function public.current_email(), public.is_blocked(), public.is_allowed(), public.is_clerk(), public.my_access() to authenticated;
 
 -- ---------- row rules ----------
 
@@ -113,6 +136,37 @@ create policy users_edit on public.app_users for update to authenticated
   with check ((select public.is_clerk()) and email <> (select public.current_email()));
 create policy users_del  on public.app_users for delete to authenticated
   using ((select public.is_clerk()) and email <> (select public.current_email()));
+
+-- Blocklist: only clerks see, add or remove. A clerk cannot block themselves.
+alter table public.blocked_emails enable row level security;
+drop policy if exists blocked_read on public.blocked_emails;
+drop policy if exists blocked_add on public.blocked_emails;
+drop policy if exists blocked_del on public.blocked_emails;
+drop policy if exists blocked_auth_read on public.blocked_emails;
+create policy blocked_read on public.blocked_emails for select to authenticated using ((select public.is_clerk()));
+create policy blocked_add  on public.blocked_emails for insert to authenticated
+  with check ((select public.is_clerk()) and email <> (select public.current_email()));
+create policy blocked_del  on public.blocked_emails for delete to authenticated using ((select public.is_clerk()));
+
+-- ---------- sign-in check (Supabase "Custom Access Token" hook) ----------
+-- Supabase calls this every time it is about to hand out a sign-in token,
+-- including the hourly refresh. A blocked email gets an error instead of a token.
+-- Turn it on once in the dashboard: Authentication > Hooks (see README).
+create or replace function public.custom_access_token_hook(event jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+begin
+  if exists (select 1 from public.blocked_emails b where b.email = lower(event->'claims'->>'email')) then
+    return jsonb_build_object('error', jsonb_build_object(
+      'http_code', 403, 'message', 'This Google account is blocked. Ask the clerk if you think this is a mistake.'));
+  end if;
+  return event;
+end;
+$$;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function public.custom_access_token_hook(jsonb) to supabase_auth_admin;
+revoke execute on function public.custom_access_token_hook(jsonb) from authenticated, anon, public;
+grant select on public.blocked_emails to supabase_auth_admin;
+create policy blocked_auth_read on public.blocked_emails for select to supabase_auth_admin using (true);
 
 -- ---------- first clerk (you) ----------
 insert into public.app_users (email, role) values ('your_email@gmail.com', 'clerk')

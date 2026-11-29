@@ -100,4 +100,38 @@ select pg_temp.ok(pg_temp.affected($q$delete from public.app_users where email =
 select pg_temp.ok(pg_temp.affected($q$update public.app_users set role = 'member' where email = 'clerk@example.test'$q$) = 0, 'clerk: cannot demote self');
 rollback;
 
+-- ---------- blocklist ----------
+begin;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select pg_temp.ok(public.my_access() = 'member', 'blocklist: member sees own access as member');
+select pg_temp.ok(pg_temp.fails($q$insert into public.blocked_emails (email) values ('outsider@example.test')$q$), 'blocklist: member cannot block anyone');
+select pg_temp.ok((select count(*) from public.blocked_emails) = 0, 'blocklist: member cannot read the blocklist');
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select pg_temp.ok(public.my_access() = 'clerk', 'blocklist: clerk sees own access as clerk');
+select pg_temp.ok(pg_temp.fails($q$insert into public.blocked_emails (email) values ('clerk@example.test')$q$), 'blocklist: clerk cannot block self');
+select pg_temp.ok(pg_temp.affected($q$insert into public.blocked_emails (email, reason) values ('member@example.test', 'Left the office')$q$) = 1, 'blocklist: clerk can block an email');
+select pg_temp.ok(pg_temp.fails($q$insert into public.blocked_emails (email, blocked_at) values ('x@example.test', '2000-01-01')$q$), 'blocklist: clerk cannot back-date a block');
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select pg_temp.ok(public.my_access() = 'blocked', 'blocklist: blocked member sees access as blocked');
+select pg_temp.ok((select count(*) from public.members) = 0, 'blocklist: blocked member gets zero members');
+select pg_temp.ok((select count(*) from public.notes) = 0, 'blocklist: blocked member gets zero notes');
+select pg_temp.ok(pg_temp.fails($q$insert into public.notes (member_id, text, by_name) select id, 'x', 'x' from public.members limit 1$q$)
+  or (select count(*) from public.notes) = 0, 'blocklist: blocked member cannot add notes');
+set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}';
+select pg_temp.ok(public.my_access() is null, 'blocklist: outsider access is empty (not on the list)');
+reset role;
+set local role supabase_auth_admin;
+select pg_temp.ok(public.custom_access_token_hook('{"user_id":"x","claims":{"email":"Member@Example.test"}}') -> 'error' ->> 'http_code' = '403', 'sign-in hook: refuses a blocked email (any capitals)');
+select pg_temp.ok(public.custom_access_token_hook('{"user_id":"x","claims":{"email":"clerk@example.test"}}') ? 'claims', 'sign-in hook: lets others through unchanged');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select pg_temp.ok(pg_temp.affected($q$delete from public.blocked_emails where email = 'member@example.test'$q$) = 1, 'blocklist: clerk can unblock');
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select pg_temp.ok((select count(*) from public.members) > 0, 'blocklist: unblocked member sees members again');
+rollback;
+select pg_temp.ok(pg_temp.fails($q$set role authenticated; select public.custom_access_token_hook('{}')$q$), 'sign-in hook: signed-in users cannot call it');
+reset role;
+
 delete from public.app_users where email in ('pending@example.test', 'other@example.test');
