@@ -33,6 +33,8 @@ main{padding:10px 14px 80px;max-width:760px;margin:0 auto}
 .badge{background:var(--warnbg);color:var(--warn);border-radius:999px;font-size:12px;padding:3px 9px;white-space:nowrap}
 .badge.ok{background:var(--okbg);color:var(--ok)}
 .badge.info{background:var(--infobg);color:var(--info)}
+.marks{display:flex;gap:8px;align-items:center;flex:none}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--info)}
 .cn{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--infobg);color:var(--info);font-size:14px;overflow-wrap:anywhere}
 .note.info{border-color:var(--info)}
 .ask{margin-top:8px}
@@ -256,8 +258,18 @@ function render(){
     var l=el("div"); l.appendChild(el("div","nm",full(m)));
     if(showB)l.appendChild(el("div","sub",m.barangay));
     b.appendChild(l);
-    var p=pendingFor(m.id).length;
-    if(p)b.appendChild(el("span","badge",p+" pending"));
+    var p=pendingFor(m.id).length, back=notes.filter(function(n){return n.member_id===m.id&&state(n)==="info"}).length;
+    if(p||back){
+      var marks=el("div","marks");
+      if(p)marks.appendChild(el("span","badge",p+" pending"));
+      if(back){
+        /* Blue dot: a clerk sent a request back for more info. */
+        var dot=el("span","dot"), label=back+" sent back for more info";
+        dot.title=label; dot.setAttribute("role","img"); dot.setAttribute("aria-label",label);
+        marks.appendChild(dot);
+      }
+      b.appendChild(marks);
+    }
     b.addEventListener("click",function(){openMember(m.id)});
     return b;
   }
