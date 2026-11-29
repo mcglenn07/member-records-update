@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Member Records Update</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mute:#667085;--line:#e3e7ee;--acc:#1f6feb;--accbg:#e8f0fe;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--onacc:#fff;--err:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1a2029;--ink:#e8ecf2;--mute:#9aa6b6;--line:#2a3340;--acc:#6ea8ff;--accbg:#1c2b44;--warn:#ffb25c;--warnbg:#3a2a12;--ok:#5fd49a;--okbg:#10301f;--onacc:#0b1a33;--err:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:12px 14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+h1{font-size:18px;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input[type=search]{flex:1 1 100%}
+select{flex:1 1 140px}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+button.small{min-height:36px;padding:6px 10px;font-size:14px}
+button:disabled{opacity:.5;cursor:default}
+main{padding:10px 14px 80px;max-width:760px;margin:0 auto}
+.center{max-width:420px;margin:12vh auto;padding:0 20px;text-align:center}
+.center h1{font-size:22px;margin-bottom:8px}
+.status{color:var(--mute);font-size:14px;margin:8px 0}
+.group{margin-top:14px}
+.group h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:0 0 6px;display:flex;justify-content:space-between}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:6px;min-height:52px}
+.item .nm{font-weight:600}
+.item .sub{color:var(--mute);font-size:13px}
+.badge{background:var(--warnbg);color:var(--warn);border-radius:999px;font-size:12px;padding:3px 9px;white-space:nowrap}
+.badge.ok{background:var(--okbg);color:var(--ok)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.overlay.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px}
+@media(min-width:700px){.overlay{align-items:center}.sheet{border-radius:18px}}
+.sheet h2{margin:0;font-size:20px}
+.sheet .meta{color:var(--mute);margin-bottom:12px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+textarea{width:100%;min-height:110px;resize:vertical}
+.field{width:100%}
+.note{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.note .t{white-space:pre-wrap;overflow-wrap:anywhere}
+.note .w{color:var(--mute);font-size:13px;margin-top:4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note.done{opacity:.6}
+.actions{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+.msg{font-size:14px;margin-top:8px;min-height:18px}
+.msg.err{color:var(--err)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.tabs{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+.tabs button.on{background:var(--accbg);border-color:var(--acc)}
+.tblwrap{overflow:auto;max-height:45vh;border:1px solid var(--line);border-radius:10px}
+.ex-b{position:sticky;top:0;background:var(--accbg);font-weight:700;padding:8px 12px}
+.ex-m{font-weight:600;padding:10px 12px 2px}
+.ex-n{padding:4px 12px 8px 24px}
+.ex-n .t{white-space:pre-wrap;overflow-wrap:anywhere}
+.ex-n .w{color:var(--mute);font-size:13px}
+.ex-n.done{opacity:.6}
+.ex-empty{padding:12px;color:var(--mute)}
+.top .row{flex-wrap:nowrap}
+.top button{white-space:nowrap}
+.hint{color:var(--mute);font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="screenLogin" class="center" hidden>
+  <h1>Member Records Update</h1>
+  <p class="hint">Sign in to see the member list and tell the clerk what needs updating.</p>
+  <button class="primary" id="btnGoogle" style="width:100%">Sign in with Google</button>
+  <div class="msg" id="loginMsg"></div>
+</div>
+
+<div id="screenDenied" class="center" hidden>
+  <h1 id="deniedTitle">Not on the list</h1>
+  <p class="hint" id="deniedText"></p>
+  <button id="btnOut1">Sign out</button>
+</div>
+
+<div id="screenApp" hidden>
+<header>
+  <div class="top"><h1>Member Records Update</h1><div class="row"><button class="small" id="clerkBtn" hidden>Clerk tools</button><button class="small" id="btnOut2">Sign out</button></div></div>
+  <div class="row">
+    <input type="search" id="q" placeholder="Search name or barangay" aria-label="Search">
+    <select id="sort" aria-label="Sort">
+      <option value="barangay">By barangay</option>
+      <option value="surname">By surname, A to Z</option>
+    </select>
+    <select id="brgy" aria-label="Barangay filter"><option value="">All barangays</option></select>
+  </div>
+</header>
+<main>
+  <div class="status" id="status">Loading members...</div>
+  <div id="list"></div>
+</main>
+</div>
+
+<div class="overlay" id="memberOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <h2 id="mTitle"></h2>
+  <div class="meta" id="mMeta"></div>
+  <div id="mNotes"></div>
+  <label for="mText">What needs to be updated?</label>
+  <textarea id="mText" placeholder="Example: new address, spelling of surname, civil status, contact number..."></textarea>
+  <label for="mBy">Your name (so the clerk knows who to ask)</label>
+  <input class="field" id="mBy" placeholder="Your name">
+  <div class="msg" id="mMsg"></div>
+  <div class="actions">
+    <button id="mClose">Close</button>
+    <button class="primary" id="mSave">Save request</button>
+  </div>
+</div></div>
+
+<div class="overlay" id="clerkOv"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <h2 id="cTitle">Clerk tools</h2>
+  <div class="tabs">
+    <button id="tabNotes" class="on">Update requests</button>
+    <button id="tabImport">Import members</button>
+    <button id="tabAccess">Who can sign in</button>
+  </div>
+  <div id="paneNotes">
+    <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="incDone" style="padding:0"> Include requests already marked done</label>
+    <div class="tblwrap" id="exBody"></div>
+    <div class="msg" id="exMsg"></div>
+    <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
+      <button class="primary" id="exCsv">Download CSV</button>
+      <button id="exCopy">Copy for Excel</button>
+      <button id="exDone">Mark shown as done</button>
+    </div>
+  </div>
+  <div id="paneImport" hidden>
+    <p class="hint">Paste rows copied from Excel, or choose a CSV file. Columns: Surname, First name, Barangay. A header row is fine. Importing the same list again will not create duplicates, and saved requests stay.</p>
+    <input type="file" id="impFile" accept=".csv,.txt,.tsv" class="field">
+    <label for="impText">Or paste here</label>
+    <textarea id="impText" placeholder="Dela Cruz&#9;Juan&#9;Poblacion"></textarea>
+    <div class="msg" id="impMsg"></div>
+    <div class="actions"><button class="primary" id="impGo">Import</button></div>
+  </div>
+  <div id="paneAccess" hidden>
+    <p class="hint">Only Google emails on this list can open the page. Add one email per line.</p>
+    <textarea id="accText" placeholder="juan@gmail.com&#10;maria@gmail.com" style="min-height:80px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <select id="accRole"><option value="member">Member (can view and send requests)</option><option value="clerk">Clerk (can also export and manage)</option></select>
+      <button class="primary" id="accAdd">Add</button>
+    </div>
+    <div class="msg" id="accMsg"></div>
+    <div class="tblwrap" style="margin-top:8px"><table><tbody id="accBody"></tbody></table></div>
+  </div>
+  <div class="actions"><button id="cClose">Close</button></div>
+</div></div>
+
+<!-- Pinned version with an integrity check, so a changed file on the CDN is refused. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+<script>
+"use strict";
+/* ===== PASTE YOUR TWO VALUES HERE (Supabase > Project Settings > API) ===== */
+var SUPABASE_URL = "PASTE_PROJECT_URL";
+var SUPABASE_KEY = "PASTE_PUBLISHABLE_OR_ANON_KEY";
+/* The key is meant to be public. Row Level Security in schema.sql protects the data. */
+
+(function(){
+var $=function(id){return document.getElementById(id)};
+var sb, session=null, myEmail="", role=null, members=[], notes=[], users=[], current=null, loadedFor="";
+/* Spanish rules put ñ right after n, the way Philippine name lists are sorted.
+   Spaces are ignored, so "De la Cruz" and "Dela Cruz" sit together. */
+var collator=new Intl.Collator("es",{sensitivity:"base",numeric:true,ignorePunctuation:true});
+/* Lowercase without accents, so "pena" finds "Peña". */
+function fold(s){return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase()}
+/* Same text from Excel on Mac and Windows can differ in hidden ways; make it match. */
+function clean(s){return String(s||"").normalize("NFC").replace(/^﻿/,"").replace(/\s+/g," ").trim()}
+var isClerk=function(){return role==="clerk"};
+
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function fmt(ms){try{return new Date(ms).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"})}catch(e){return ""}}
+function iso(ms){var d=new Date(ms),p=function(n){return String(n).padStart(2,"0")};return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())}
+function full(m){return m.surname+(m.first_name?", "+m.first_name:"")}
+function cmpMember(a,b){return collator.compare(a.surname,b.surname)||collator.compare(a.first_name||"",b.first_name||"")}
+function memberOf(id){return members.find(function(m){return m.id===id})}
+function pendingFor(id){return notes.filter(function(n){return n.member_id===id&&!n.done})}
+function show(which){["screenLogin","screenDenied","screenApp"].forEach(function(s){$(s).hidden=(s!==which)})}
+function errText(e){return (e&&e.message)||"Something went wrong. Try again."}
+
+/* ---------- data ---------- */
+/* The server sends at most 1000 rows per request (sometimes fewer), so keep
+   asking for the next page until one comes back empty. Ordering by a unique
+   column keeps pages from overlapping. */
+async function fetchAll(table,order){
+  var out=[],from=0;
+  for(;;){
+    var r=await sb.from(table).select("*").order(order).range(from,from+999);
+    if(r.error)throw r.error;
+    if(!r.data.length)break;
+    out=out.concat(r.data); from+=r.data.length;
+  }
+  return out;
+}
+async function loadMembers(){
+  members=(await fetchAll("members","id")).map(function(m){m.find=fold(m.surname+" "+m.first_name+" "+m.barangay);return m});
+  fillBarangays();
+}
+async function loadNotes(){
+  notes=(await fetchAll("notes","id")).map(function(n){n.at=Date.parse(n.created_at);return n});
+}
+async function loadUsers(){users=await fetchAll("app_users","email"); renderUsers()}
+async function refreshAll(){
+  $("status").textContent="Loading members...";
+  try{await Promise.all([loadMembers(),loadNotes()])}catch(e){$("status").textContent="Could not load: "+errText(e);return}
+  render(); renderMemberNotes(); if($("clerkOv").classList.contains("open"))renderExport();
+}
+
+/* ---------- list ---------- */
+function fillBarangays(){
+  var sel=$("brgy"), cur=sel.value, set={};
+  members.forEach(function(m){set[m.barangay]=1});
+  sel.textContent=""; var o=el("option",null,"All barangays"); o.value=""; sel.appendChild(o);
+  Object.keys(set).sort(function(a,b){return collator.compare(a,b)}).forEach(function(k){var x=el("option",null,k);x.value=k;sel.appendChild(x)});
+  sel.value=set[cur]?cur:"";
+}
+function render(){
+  var words=fold($("q").value).split(/[\s,]+/).filter(Boolean), sort=$("sort").value, bf=$("brgy").value;
+  var rows=members.filter(function(m){
+    if(bf&&m.barangay!==bf)return false;
+    return words.every(function(w){return m.find.indexOf(w)>=0});
+  });
+  var list=$("list"); list.textContent="";
+  if(!members.length){$("status").textContent=isClerk()?"No members yet. Open Clerk tools, then Import members.":"No members have been added yet.";return}
+  $("status").textContent=rows.length+" of "+members.length+" members";
+  function item(m,showB){
+    var b=el("button","item"); b.type="button";
+    var l=el("div"); l.appendChild(el("div","nm",full(m)));
+    if(showB)l.appendChild(el("div","sub",m.barangay));
+    b.appendChild(l);
+    var p=pendingFor(m.id).length;
+    if(p)b.appendChild(el("span","badge",p+" pending"));
+    b.addEventListener("click",function(){openMember(m.id)});
+    return b;
+  }
+  if(sort==="surname"){
+    rows.slice().sort(cmpMember).forEach(function(m){list.appendChild(item(m,true))});
+  }else{
+    var g={};
+    rows.forEach(function(m){(g[m.barangay]=g[m.barangay]||[]).push(m)});
+    Object.keys(g).sort(function(a,b){return collator.compare(a,b)}).forEach(function(k){
+      var sec=el("section","group"); var h=el("h2"); h.appendChild(el("span",null,k)); h.appendChild(el("span",null,String(g[k].length)));
+      sec.appendChild(h);
+      g[k].sort(cmpMember).forEach(function(m){sec.appendChild(item(m,false))});
+      list.appendChild(sec);
+    });
+  }
+}
+
+/* ---------- member sheet ---------- */
+function openMember(id){
+  var m=memberOf(id); if(!m)return;
+  current=id; $("mTitle").textContent=full(m); $("mMeta").textContent="Barangay "+m.barangay;
+  $("mText").value=""; $("mMsg").textContent=""; $("mMsg").className="msg";
+  try{$("mBy").value=localStorage.getItem("mr_by")||""}catch(e){}
+  renderMemberNotes(); $("memberOv").classList.add("open");
+  setTimeout(function(){$("mText").focus()},50);
+}
+function renderMemberNotes(){
+  var box=$("mNotes"); box.textContent=""; if(!current)return;
+  var mine=notes.filter(function(n){return n.member_id===current}).sort(function(a,b){return b.at-a.at});
+  if(mine.length)box.appendChild(el("div","hint","Requests already sent for this member"));
+  mine.forEach(function(n){
+    var d=el("div","note"+(n.done?" done":"")); d.appendChild(el("div","t",n.text));
+    var w=el("div","w"); w.appendChild(el("span",null,(n.by_name||"Unnamed")+" · "+fmt(n.at)));
+    w.appendChild(el("span","badge"+(n.done?" ok":""),n.done?"Done":"Pending"));
+    if(isClerk()){
+      var t=el("button","small",n.done?"Reopen":"Mark done"); t.type="button";
+      t.addEventListener("click",function(){setDone([n.id],!n.done)}); w.appendChild(t);
+      var x=el("button","small","Delete"); x.type="button";
+      x.addEventListener("click",async function(){
+        if(!x.dataset.sure){x.dataset.sure="1";x.textContent="Tap again to delete";return}
+        var r=await sb.from("notes").delete().eq("id",n.id); if(r.error){alert(errText(r.error));return} await loadNotes(); render(); renderMemberNotes();
+      }); w.appendChild(x);
+    }
+    d.appendChild(w); box.appendChild(d);
+  });
+}
+async function setDone(ids,v){
+  var r=await sb.from("notes").update({done:v}).in("id",ids);
+  if(r.error){alert("Could not update: "+errText(r.error));return false}
+  await loadNotes(); render(); renderMemberNotes(); if($("clerkOv").classList.contains("open"))renderExport(); return true;
+}
+async function saveNote(){
+  var text=$("mText").value.trim(), by=$("mBy").value.trim(), msg=$("mMsg"); msg.className="msg";
+  if(!text){msg.textContent="Please write what needs to be updated.";msg.className="msg err";return}
+  if(!by){msg.textContent="Please enter your name.";msg.className="msg err";return}
+  try{localStorage.setItem("mr_by",by)}catch(e){}
+  $("mSave").disabled=true;
+  var r=await sb.from("notes").insert({member_id:current,text:text,by_name:by});
+  $("mSave").disabled=false;
+  if(r.error){msg.textContent="Could not save: "+errText(r.error);msg.className="msg err";return}
+  $("mText").value=""; msg.textContent="Saved. The clerk will see it.";
+  await loadNotes(); render(); renderMemberNotes();
+}
+
+/* ---------- clerk: requests + export ---------- */
+function exportRows(){
+  var inc=$("incDone").checked;
+  return notes.filter(function(n){return inc||!n.done}).map(function(n){
+    var m=memberOf(n.member_id)||{surname:"(removed)",first_name:"",barangay:""};
+    return {id:n.id,done:n.done,barangay:m.barangay,member:full(m),text:n.text,by:n.by_name,at:n.at};
+  }).sort(function(a,b){return collator.compare(a.barangay,b.barangay)||collator.compare(a.member,b.member)||a.at-b.at});
+}
+function renderExport(){
+  var box=$("exBody"); box.textContent=""; var rows=exportRows(), lastB=null, lastM=null;
+  if(!rows.length)box.appendChild(el("div","ex-empty","No requests to show."));
+  rows.forEach(function(n){
+    if(n.barangay!==lastB){box.appendChild(el("div","ex-b",n.barangay||"(no barangay)"));lastB=n.barangay;lastM=null}
+    if(n.member!==lastM){box.appendChild(el("div","ex-m",n.member));lastM=n.member}
+    var d=el("div","ex-n"+(n.done?" done":"")); d.appendChild(el("div","t",n.text));
+    d.appendChild(el("div","w",(n.by||"Unnamed")+" · "+fmt(n.at)+(n.done?" · Done":"")));
+    box.appendChild(d);
+  });
+  $("exMsg").className="msg"; $("exMsg").textContent=rows.length+" request"+(rows.length===1?"":"s")+" shown";
+  $("exCsv").disabled=$("exCopy").disabled=!rows.length; $("exDone").disabled=!rows.some(function(n){return !n.done});
+}
+var HEAD=["Barangay","Member","Update needed","Requested by","Date","Status"];
+function safe(v){v=String(v==null?"":v); if(/^[=+\-@\t\r]/.test(v))v="'"+v; return v}
+function rowVals(n){return [n.barangay,n.member,n.text,n.by,iso(n.at),n.done?"Done":"Pending"]}
+function csvCell(v){return '"'+safe(v).replace(/"/g,'""')+'"'}
+function exportCsv(){return "﻿"+[HEAD.map(csvCell).join(",")].concat(exportRows().map(function(n){return rowVals(n).map(csvCell).join(",")})).join("\r\n")}
+function exportTsv(){var c=function(v){v=safe(v).replace(/[\t\r\n]+/g," ");return v.charAt(0)==='"'?'"'+v.replace(/"/g,'""')+'"':v};return [HEAD.join("\t")].concat(exportRows().map(function(n){return rowVals(n).map(c).join("\t")})).join("\n")}
+function doCsv(){
+  var blob=new Blob([exportCsv()],{type:"text/csv;charset=utf-8"}), a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download="update-requests-"+iso(Date.now())+".csv"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000); $("exMsg").textContent="CSV downloaded.";
+}
+async function doCopy(){
+  try{await navigator.clipboard.writeText(exportTsv());$("exMsg").textContent="Copied. Paste into Excel or Google Sheets."}
+  catch(e){$("exMsg").textContent="Copy was blocked. Use Download CSV.";$("exMsg").className="msg err"}
+}
+async function doMarkDone(){
+  var ids=exportRows().filter(function(n){return !n.done}).map(function(n){return n.id}); if(!ids.length)return;
+  $("exDone").disabled=true;
+  if(await setDone(ids,true))$("exMsg").textContent="Marked "+ids.length+" as done.";
+}
+
+/* ---------- clerk: import ---------- */
+function parseDelim(text){
+  text=text.replace(/^﻿/,"");
+  var first=text.split(/\r?\n/)[0];
+  var delim=text.indexOf("\t")>=0?"\t":(first.indexOf(",")<0&&first.indexOf(";")>=0?";":","), rows=[], row=[], f="", q=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i++}else q=false } else f+=c }
+    else if(c==='"'&&f===""){q=true}
+    else if(c===delim){row.push(f);f=""}
+    else if(c==="\n"||c==="\r"){ if(c==="\r"&&text[i+1]==="\n")i++; row.push(f);f="";rows.push(row);row=[] }
+    else f+=c;
+  }
+  row.push(f); rows.push(row);
+  return rows.map(function(r){return r.map(clean)}).filter(function(r){return r.some(Boolean)});
+}
+function toMembers(rows){
+  var s=0,iS=0,iF=1,iB=2, h=rows[0]?rows[0].map(function(x){return x.toLowerCase()}):[];
+  if(h.some(function(x){return /surname|last ?name|barangay|brgy|first ?name|given/.test(x)})){
+    s=1; var f=function(re){return h.findIndex(function(x){return re.test(x)})};
+    var a=f(/surname|last/), b=f(/first|given/), c=f(/barangay|brgy/);
+    if(a<0||c<0)throw new Error("Header needs Surname and Barangay columns.");
+    iS=a;iF=b;iB=c;
+  }
+  var out=[], seen={}; out.skipped=0;
+  for(var i=s;i<rows.length;i++){
+    var r=rows[i], sur=r[iS]||"", fn=iF>=0?(r[iF]||""):"", br=r[iB]||"";
+    if(!sur||!br){out.skipped++;continue}
+    var key=[sur,fn,br].join("\u0001"); if(seen[key])continue; seen[key]=1;
+    out.push({surname:sur,first_name:fn,barangay:br});
+  }
+  return out;
+}
+async function doImport(){
+  var msg=$("impMsg"), text=$("impText").value; msg.className="msg";
+  if(!text.trim()){msg.textContent="Paste rows or choose a file first.";msg.className="msg err";return}
+  var list; try{list=toMembers(parseDelim(text))}catch(e){msg.textContent=e.message;msg.className="msg err";return}
+  if(!list.length){msg.textContent="No valid rows found. Each row needs a surname and a barangay.";msg.className="msg err";return}
+  $("impGo").disabled=true;
+  var added=0;
+  for(var i=0;i<list.length;i+=500){
+    msg.textContent="Importing "+Math.min(i+500,list.length)+" of "+list.length+"...";
+    /* Rows already on the list are skipped, so saved requests stay linked. Only new rows come back. */
+    var r=await sb.from("members").upsert(list.slice(i,i+500),{onConflict:"surname,first_name,barangay",ignoreDuplicates:true}).select("id");
+    if(r.error){msg.textContent="Stopped after "+added+" new members: "+errText(r.error);msg.className="msg err";$("impGo").disabled=false;await loadMembers();render();return}
+    added+=r.data.length;
+  }
+  await loadMembers(); render();
+  msg.textContent="Done. "+added+" new member"+(added===1?"":"s")+" added. "+(list.length-added)+" were already on the list and were left as they are."+
+    (list.skipped?" "+list.skipped+" row"+(list.skipped===1?" was":"s were")+" skipped because the surname or barangay was blank.":"");
+  $("impText").value=""; $("impFile").value=""; $("impGo").disabled=false;
+}
+
+/* ---------- clerk: access list ---------- */
+function renderUsers(){
+  var tb=$("accBody"); tb.textContent="";
+  users.forEach(function(u){
+    var tr=el("tr"); tr.appendChild(el("td",null,u.email)); tr.appendChild(el("td",null,u.role));
+    var td=el("td");
+    if(u.email!==myEmail){
+      var b=el("button","small","Remove"); b.type="button";
+      b.addEventListener("click",async function(){
+        if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Tap again";return}
+        var r=await sb.from("app_users").delete().eq("email",u.email); if(r.error){$("accMsg").textContent=errText(r.error);return} loadUsers();
+      }); td.appendChild(b);
+    }
+    tr.appendChild(td); tb.appendChild(tr);
+  });
+}
+async function addUsers(){
+  var msg=$("accMsg"); msg.className="msg";
+  var typed=$("accText").value.split(/[\s,;]+/).map(function(x){return x.trim().toLowerCase()}).filter(Boolean);
+  var emails=typed.filter(function(x,i,a){return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)&&x!==myEmail&&a.indexOf(x)===i});
+  var skipped=typed.length-emails.length;
+  if(!emails.length){msg.textContent="Enter at least one valid email (not your own).";msg.className="msg err";return}
+  var role=$("accRole").value;
+  var r=await sb.from("app_users").upsert(emails.map(function(e){return {email:e,role:role}}),{onConflict:"email"});
+  if(r.error){msg.textContent=errText(r.error);msg.className="msg err";return}
+  $("accText").value=""; msg.textContent="Saved "+emails.length+"."+(skipped?" Skipped "+skipped+" (not a valid email, typed twice, or your own).":"");
+  loadUsers();
+}
+
+/* ---------- auth + wiring ---------- */
+function closeSheets(){$("memberOv").classList.remove("open");$("clerkOv").classList.remove("open");current=null}
+function clearData(){
+  loadedFor=""; role=null; members=[]; notes=[]; users=[]; current=null;
+  closeSheets(); $("list").textContent=""; $("accBody").textContent=""; $("exBody").textContent="";
+}
+async function route(){
+  if(!session){clearData();show("screenLogin");return}
+  myEmail=(session.user.email||"").toLowerCase();
+  if(loadedFor===session.user.id)return;
+  loadedFor=session.user.id;
+  var r=await sb.from("app_users").select("role").eq("email",myEmail).maybeSingle();
+  if(r.error||!r.data){
+    loadedFor=""; show("screenDenied");
+    $("deniedTitle").textContent=r.error?"Could not check your access":"Not on the list";
+    $("deniedText").textContent=r.error?"Check your internet connection, then sign out and sign in again. ("+errText(r.error)+")":myEmail+" is not on the list. Ask the clerk to add this email, or sign out and use a different Google account.";
+    return;
+  }
+  role=r.data.role; $("clerkBtn").hidden=!isClerk(); show("screenApp"); refreshAll();
+}
+async function signOut(){await sb.auth.signOut({scope:"local"}); session=null; clearData(); show("screenLogin")}
+
+function init(){
+  if(!window.supabase||SUPABASE_URL.indexOf("PASTE")===0){
+    show("screenLogin"); $("btnGoogle").disabled=true;
+    $("loginMsg").textContent=window.supabase?"Setup not finished: paste your Supabase URL and key into this file.":"Could not load the sign-in library. Check your connection."; $("loginMsg").className="msg err"; return;
+  }
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  /* Fires once on load with the saved session (or none), then on every sign in or out. */
+  sb.auth.onAuthStateChange(function(ev,s){session=s; setTimeout(route,0)});
+}
+$("btnGoogle").addEventListener("click",async function(){
+  var r=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
+  if(r.error){$("loginMsg").textContent=errText(r.error);$("loginMsg").className="msg err"}
+});
+$("btnOut1").addEventListener("click",signOut); $("btnOut2").addEventListener("click",signOut);
+$("clerkBtn").addEventListener("click",async function(){
+  $("clerkOv").classList.add("open"); renderExport();
+  try{await loadNotes(); render(); renderExport()}catch(e){$("exMsg").textContent="Could not refresh: "+errText(e);$("exMsg").className="msg err"}
+});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeSheets()});
+$("cClose").addEventListener("click",function(){$("clerkOv").classList.remove("open")});
+$("mClose").addEventListener("click",function(){$("memberOv").classList.remove("open");current=null});
+$("mSave").addEventListener("click",saveNote);
+function tab(name){
+  [["Notes","paneNotes"],["Import","paneImport"],["Access","paneAccess"]].forEach(function(p){$(p[1]).hidden=(p[0]!==name);$("tab"+p[0]).className=(p[0]===name?"on":"")});
+  if(name==="Access")loadUsers().catch(function(e){$("accMsg").textContent=errText(e)});
+  if(name==="Notes")renderExport();
+}
+$("tabNotes").addEventListener("click",function(){tab("Notes")});
+$("tabImport").addEventListener("click",function(){tab("Import")});
+$("tabAccess").addEventListener("click",function(){tab("Access")});
+$("incDone").addEventListener("change",renderExport);
+$("exCsv").addEventListener("click",doCsv); $("exCopy").addEventListener("click",doCopy); $("exDone").addEventListener("click",doMarkDone);
+$("impGo").addEventListener("click",doImport); $("accAdd").addEventListener("click",addUsers);
+/* Excel on Windows often saves CSV in an older encoding. If UTF-8 reading
+   breaks letters like ñ, read the file again in that encoding. */
+$("impFile").addEventListener("change",async function(e){
+  var f=e.target.files&&e.target.files[0]; if(!f)return;
+  var buf=await f.arrayBuffer(), t=new TextDecoder("utf-8").decode(buf);
+  if(t.indexOf("�")>=0)t=new TextDecoder("windows-1252").decode(buf);
+  $("impText").value=t;
+});
+["q","sort","brgy"].forEach(function(id){$(id).addEventListener(id==="q"?"input":"change",render)});
+["memberOv","clerkOv"].forEach(function(id){$(id).addEventListener("click",function(e){if(e.target===$(id)){$(id).classList.remove("open");if(id==="memberOv")current=null}})});
+init();
+})();
+</script>
+</body>
+</html>
