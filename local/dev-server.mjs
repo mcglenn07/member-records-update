@@ -58,8 +58,8 @@ http.createServer((req, res) => {
   if (url.pathname === "/local-login.html") { res.writeHead(200, { "content-type": "text/html" }); return res.end(loginPage()); }
   if (url.pathname === "/" || url.pathname === "/index.html") {
     const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8")
-      .replace('"PASTE_PROJECT_URL"', JSON.stringify("http://localhost:" + PORT))
-      .replace('"PASTE_PUBLISHABLE_OR_ANON_KEY"', JSON.stringify(ANON));
+      .replace(/var SUPABASE_URL = "[^"]*";/, "var SUPABASE_URL = " + JSON.stringify("http://localhost:" + PORT) + ";")
+      .replace(/var SUPABASE_KEY = "[^"]*";/, "var SUPABASE_KEY = " + JSON.stringify(ANON) + ";");
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(html);
   }
   res.writeHead(404); res.end("Not found");
