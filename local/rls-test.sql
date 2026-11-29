@@ -59,7 +59,7 @@ begin;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","email":"member@example.test","role":"authenticated"}';
 select pg_temp.ok((select count(*) from public.members) = 40, 'member: reads all 40 members');
-select pg_temp.ok((select count(*) from public.notes) = 5, 'member: reads all 5 notes');
+select pg_temp.ok((select count(*) from public.notes) = 6, 'member: reads all 6 notes');
 select pg_temp.ok((select count(*) from public.app_users) = 1, 'member: sees only own access row');
 select pg_temp.ok(pg_temp.affected($q$insert into public.notes (member_id, text, by_name) select id, 'New address', 'Tester' from public.members where surname = 'Ng'$q$) = 1, 'member: can add a note');
 select pg_temp.ok((select by_email from public.notes where text = 'New address') = 'member@example.test', 'member: note saved under own email');
@@ -89,7 +89,7 @@ begin;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"clerk@example.test","role":"authenticated"}';
 select pg_temp.ok((select count(*) from public.app_users) >= 4, 'clerk: sees whole access list');
-select pg_temp.ok(pg_temp.affected($q$update public.notes set done = true where not done$q$) = 4, 'clerk: can mark notes done');
+select pg_temp.ok(pg_temp.affected($q$update public.notes set done = true where not done and not needs_info$q$) = 4, 'clerk: can mark notes done');
 select pg_temp.ok(pg_temp.fails($q$update public.notes set by_email = 'someone@example.test'$q$), 'clerk: cannot change who sent a note');
 select pg_temp.ok(pg_temp.affected($q$delete from public.notes where by_name = 'Test Sender'$q$) = 1, 'clerk: can delete a note');
 select pg_temp.ok(pg_temp.affected($q$insert into public.members (surname, first_name, barangay) values ('Bago', 'Tao', 'Poblacion'), ('Peña', 'Rosalinda', 'Poblacion') on conflict (surname, first_name, barangay) do nothing$q$) = 1, 'clerk: re-import adds only the new row');
@@ -98,6 +98,21 @@ select pg_temp.ok(pg_temp.affected($q$insert into public.app_users values ('new@
 select pg_temp.ok(pg_temp.affected($q$delete from public.app_users where email = 'other@example.test'$q$) = 1, 'clerk: can remove someone else');
 select pg_temp.ok(pg_temp.affected($q$delete from public.app_users where email = 'clerk@example.test'$q$) = 0, 'clerk: cannot remove own row');
 select pg_temp.ok(pg_temp.affected($q$update public.app_users set role = 'member' where email = 'clerk@example.test'$q$) = 0, 'clerk: cannot demote self');
+rollback;
+
+-- ---------- needs more info ----------
+begin;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select pg_temp.ok(pg_temp.fails($q$insert into public.notes (member_id, text, by_name, needs_info) select id, 'x', 'x', true from public.members limit 1$q$), 'needs info: member cannot add a note already sent back');
+select pg_temp.ok(pg_temp.fails($q$insert into public.notes (member_id, text, by_name, clerk_note) select id, 'x', 'x', 'ok' from public.members limit 1$q$), 'needs info: member cannot write a clerk note');
+select pg_temp.ok(pg_temp.affected($q$update public.notes set needs_info = true, clerk_note = 'x'$q$) = 0, 'needs info: member cannot send requests back');
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select pg_temp.ok(pg_temp.affected($q$update public.notes set needs_info = true, clerk_note = 'Which purok?' where text like 'New address: Purok 3%'$q$) = 1, 'needs info: clerk can send a request back with a reason');
+select pg_temp.ok(pg_temp.fails($q$update public.notes set done = true, needs_info = true where text like 'New address: Purok 3%'$q$), 'needs info: a request cannot be done and sent back at once');
+select pg_temp.ok(pg_temp.fails($q$update public.notes set clerk_note = repeat('x', 301) where text like 'New address: Purok 3%'$q$), 'needs info: reason is limited to 300 characters');
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select pg_temp.ok((select clerk_note from public.notes where text like 'New address: Purok 3%') = 'Which purok?', 'needs info: helper can read the clerk reason');
 rollback;
 
 -- ---------- blocklist ----------

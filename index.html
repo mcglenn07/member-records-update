@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Member Records Update</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mute:#667085;--line:#e3e7ee;--acc:#1f6feb;--accbg:#e8f0fe;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--onacc:#fff;--err:#b42318}
-@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1a2029;--ink:#e8ecf2;--mute:#9aa6b6;--line:#2a3340;--acc:#6ea8ff;--accbg:#1c2b44;--warn:#ffb25c;--warnbg:#3a2a12;--ok:#5fd49a;--okbg:#10301f;--onacc:#0b1a33;--err:#ff8a80}}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mute:#667085;--line:#e3e7ee;--acc:#1f6feb;--accbg:#e8f0fe;--warn:#b54708;--warnbg:#fff4e5;--ok:#067647;--okbg:#e7f6ee;--onacc:#fff;--err:#b42318;--info:#1d4ed8;--infobg:#e8f0fe}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1a2029;--ink:#e8ecf2;--mute:#9aa6b6;--line:#2a3340;--acc:#6ea8ff;--accbg:#1c2b44;--warn:#ffb25c;--warnbg:#3a2a12;--ok:#5fd49a;--okbg:#10301f;--onacc:#0b1a33;--err:#ff8a80;--info:#9cc3ff;--infobg:#1c2b44}}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:12px 14px}
@@ -32,8 +32,14 @@ main{padding:10px 14px 80px;max-width:760px;margin:0 auto}
 .item .sub{color:var(--mute);font-size:13px}
 .badge{background:var(--warnbg);color:var(--warn);border-radius:999px;font-size:12px;padding:3px 9px;white-space:nowrap}
 .badge.ok{background:var(--okbg);color:var(--ok)}
+.badge.info{background:var(--infobg);color:var(--info)}
+.cn{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--infobg);color:var(--info);font-size:14px;overflow-wrap:anywhere}
+.note.info{border-color:var(--info)}
+.ask{margin-top:8px}
+.ask .row{margin-top:6px}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end;justify-content:center}
 .overlay.open{display:flex}
+#memberOv{z-index:30} /* a member opened from Clerk tools shows on top */
 .sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px}
 @media(min-width:700px){.overlay{align-items:center}.sheet{border-radius:18px}}
 .sheet h2{margin:0;font-size:20px}
@@ -54,7 +60,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-a
 .tabs button.on{background:var(--accbg);border-color:var(--acc)}
 .tblwrap{overflow:auto;max-height:45vh;border:1px solid var(--line);border-radius:10px}
 .ex-b{position:sticky;top:0;background:var(--accbg);font-weight:700;padding:8px 12px}
-.ex-m{font-weight:600;padding:10px 12px 2px}
+.ex-m{display:block;width:100%;min-height:0;text-align:left;border:0;border-radius:0;background:none;font-weight:600;padding:10px 12px 2px;color:var(--acc);text-decoration:underline}
 .ex-n{padding:4px 12px 8px 24px}
 .ex-n .t{white-space:pre-wrap;overflow-wrap:anywhere}
 .ex-n .w{color:var(--mute);font-size:13px}
@@ -124,6 +130,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-a
   </div>
   <div id="paneNotes">
     <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="incDone" style="padding:0"> Include requests already marked done</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="incInfo" style="padding:0"> Include requests sent back for more info</label>
     <div class="tblwrap" id="exBody"></div>
     <div class="msg" id="exMsg"></div>
     <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
@@ -178,9 +185,9 @@ var sb, session=null, myEmail="", role=null, members=[], notes=[], users=[], blo
    Spaces are ignored, so "De la Cruz" and "Dela Cruz" sit together. */
 var collator=new Intl.Collator("es",{sensitivity:"base",numeric:true,ignorePunctuation:true});
 /* Lowercase without accents, so "pena" finds "Peña". */
-function fold(s){return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase()}
+function fold(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}
 /* Same text from Excel on Mac and Windows can differ in hidden ways; make it match. */
-function clean(s){return String(s||"").normalize("NFC").replace(/^﻿/,"").replace(/\s+/g," ").trim()}
+function clean(s){return String(s||"").normalize("NFC").replace(/^\uFEFF/,"").replace(/\s+/g," ").trim()}
 var isClerk=function(){return role==="clerk"};
 
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -189,7 +196,10 @@ function iso(ms){var d=new Date(ms),p=function(n){return String(n).padStart(2,"0
 function full(m){return m.surname+(m.first_name?", "+m.first_name:"")}
 function cmpMember(a,b){return collator.compare(a.surname,b.surname)||collator.compare(a.first_name||"",b.first_name||"")}
 function memberOf(id){return members.find(function(m){return m.id===id})}
-function pendingFor(id){return notes.filter(function(n){return n.member_id===id&&!n.done})}
+/* A request is pending, done, or sent back by a clerk because it needs more info. */
+function state(n){return n.done?"done":n.needs_info?"info":"pending"}
+var LABEL={pending:"Pending",done:"Done",info:"Needs more info"};
+function pendingFor(id){return notes.filter(function(n){return n.member_id===id&&state(n)==="pending"})}
 function show(which){["screenLogin","screenDenied","screenApp"].forEach(function(s){$(s).hidden=(s!==which)})}
 function errText(e){return (e&&e.message)||"Something went wrong. Try again."}
 
@@ -272,30 +282,51 @@ function openMember(id){
   $("mText").value=""; $("mMsg").textContent=""; $("mMsg").className="msg";
   try{$("mBy").value=localStorage.getItem("mr_by")||""}catch(e){}
   renderMemberNotes(); $("memberOv").classList.add("open");
-  setTimeout(function(){$("mText").focus()},50);
+  if(!$("clerkOv").classList.contains("open"))setTimeout(function(){$("mText").focus()},50);
 }
 function renderMemberNotes(){
   var box=$("mNotes"); box.textContent=""; if(!current)return;
   var mine=notes.filter(function(n){return n.member_id===current}).sort(function(a,b){return b.at-a.at});
   if(mine.length)box.appendChild(el("div","hint","Requests already sent for this member"));
   mine.forEach(function(n){
-    var d=el("div","note"+(n.done?" done":"")); d.appendChild(el("div","t",n.text));
+    var s=state(n), d=el("div","note"+(s==="pending"?"":" "+s)); d.appendChild(el("div","t",n.text));
+    if(s==="info"&&n.clerk_note)d.appendChild(el("div","cn","Clerk: "+n.clerk_note));
     var w=el("div","w"); w.appendChild(el("span",null,(n.by_name||"Unnamed")+" · "+fmt(n.at)));
-    w.appendChild(el("span","badge"+(n.done?" ok":""),n.done?"Done":"Pending"));
-    if(isClerk()){
-      var t=el("button","small",n.done?"Reopen":"Mark done"); t.type="button";
-      t.addEventListener("click",function(){setDone([n.id],!n.done)}); w.appendChild(t);
-      var x=el("button","small","Delete"); x.type="button";
-      x.addEventListener("click",async function(){
-        if(!x.dataset.sure){x.dataset.sure="1";x.textContent="Tap again to delete";return}
-        var r=await sb.from("notes").delete().eq("id",n.id); if(r.error){alert(errText(r.error));return} await loadNotes(); render(); renderMemberNotes();
-      }); w.appendChild(x);
-    }
+    w.appendChild(el("span","badge"+(s==="done"?" ok":s==="info"?" info":""),LABEL[s]));
+    if(isClerk())clerkButtons(n,s,w,d);
     d.appendChild(w); box.appendChild(d);
   });
 }
-async function setDone(ids,v){
-  var r=await sb.from("notes").update({done:v}).in("id",ids);
+function button(label,fn){var b=el("button","small",label);b.type="button";b.addEventListener("click",fn);return b}
+function clerkButtons(n,s,w,d){
+  if(s==="pending"){
+    w.appendChild(button("Mark done",function(){setStatus([n.id],{done:true,needs_info:false})}));
+    w.appendChild(button("Needs more info",function(){askReason(n,d)}));
+  }else{
+    w.appendChild(button("Reopen",function(){setStatus([n.id],{done:false,needs_info:false,clerk_note:""})}));
+  }
+  var x=button("Delete",async function(){
+    if(!x.dataset.sure){x.dataset.sure="1";x.textContent="Tap again to delete";return}
+    var r=await sb.from("notes").delete().eq("id",n.id); if(r.error){alert(errText(r.error));return}
+    await loadNotes(); render(); renderMemberNotes(); if($("clerkOv").classList.contains("open"))renderExport();
+  });
+  w.appendChild(x);
+}
+/* Clerk types what is missing; the helper sees it on this member's sheet. */
+function askReason(n,d){
+  if(d.querySelector(".ask"))return;
+  var box=el("div","ask"), inp=el("input","field"), msg=el("div","msg");
+  inp.maxLength=300; inp.placeholder="What is missing? The helper will see this."; inp.setAttribute("aria-label","Reason");
+  var row=el("div","row");
+  row.appendChild(button("Send back",async function(){
+    var why=inp.value.trim(); if(!why){msg.textContent="Please write what is missing.";msg.className="msg err";return}
+    await setStatus([n.id],{needs_info:true,done:false,clerk_note:why});
+  }));
+  row.appendChild(button("Cancel",function(){box.remove()}));
+  box.appendChild(inp); box.appendChild(row); box.appendChild(msg); d.appendChild(box); inp.focus();
+}
+async function setStatus(ids,patch){
+  var r=await sb.from("notes").update(patch).in("id",ids);
   if(r.error){alert("Could not update: "+errText(r.error));return false}
   await loadNotes(); render(); renderMemberNotes(); if($("clerkOv").classList.contains("open"))renderExport(); return true;
 }
@@ -314,10 +345,10 @@ async function saveNote(){
 
 /* ---------- clerk: requests + export ---------- */
 function exportRows(){
-  var inc=$("incDone").checked;
-  return notes.filter(function(n){return inc||!n.done}).map(function(n){
+  var show={pending:true,done:$("incDone").checked,info:$("incInfo").checked};
+  return notes.filter(function(n){return show[state(n)]}).map(function(n){
     var m=memberOf(n.member_id)||{surname:"(removed)",first_name:"",barangay:""};
-    return {id:n.id,done:n.done,barangay:m.barangay,member:full(m),text:n.text,by:n.by_name,at:n.at};
+    return {id:n.id,mid:n.member_id,state:state(n),note:n.clerk_note||"",barangay:m.barangay,member:full(m),text:n.text,by:n.by_name,at:n.at};
   }).sort(function(a,b){return collator.compare(a.barangay,b.barangay)||collator.compare(a.member,b.member)||a.at-b.at});
 }
 function renderExport(){
@@ -325,19 +356,22 @@ function renderExport(){
   if(!rows.length)box.appendChild(el("div","ex-empty","No requests to show."));
   rows.forEach(function(n){
     if(n.barangay!==lastB){box.appendChild(el("div","ex-b",n.barangay||"(no barangay)"));lastB=n.barangay;lastM=null}
-    if(n.member!==lastM){box.appendChild(el("div","ex-m",n.member));lastM=n.member}
-    var d=el("div","ex-n"+(n.done?" done":"")); d.appendChild(el("div","t",n.text));
-    d.appendChild(el("div","w",(n.by||"Unnamed")+" · "+fmt(n.at)+(n.done?" · Done":"")));
+    if(n.member!==lastM){
+      var m=button(n.member,function(){openMember(n.mid)}); m.className="ex-m"; box.appendChild(m); lastM=n.member;
+    }
+    var d=el("div","ex-n"+(n.state==="pending"?"":" "+n.state)); d.appendChild(el("div","t",n.text));
+    d.appendChild(el("div","w",(n.by||"Unnamed")+" · "+fmt(n.at)+(n.state==="pending"?"":" · "+LABEL[n.state])));
+    if(n.state==="info"&&n.note)d.appendChild(el("div","cn","Clerk: "+n.note));
     box.appendChild(d);
   });
-  $("exMsg").className="msg"; $("exMsg").textContent=rows.length+" request"+(rows.length===1?"":"s")+" shown";
-  $("exCsv").disabled=$("exCopy").disabled=!rows.length; $("exDone").disabled=!rows.some(function(n){return !n.done});
+  $("exMsg").className="msg"; $("exMsg").textContent=rows.length+" request"+(rows.length===1?"":"s")+" shown. Tap a name to mark done or ask for more info.";
+  $("exCsv").disabled=$("exCopy").disabled=!rows.length; $("exDone").disabled=!rows.some(function(n){return n.state==="pending"});
 }
-var HEAD=["Barangay","Member","Update needed","Requested by","Date","Status"];
+var HEAD=["Barangay","Member","Update needed","Requested by","Date","Status","Clerk note"];
 function safe(v){v=String(v==null?"":v); if(/^[=+\-@\t\r]/.test(v))v="'"+v; return v}
-function rowVals(n){return [n.barangay,n.member,n.text,n.by,iso(n.at),n.done?"Done":"Pending"]}
+function rowVals(n){return [n.barangay,n.member,n.text,n.by,iso(n.at),LABEL[n.state],n.note]}
 function csvCell(v){return '"'+safe(v).replace(/"/g,'""')+'"'}
-function exportCsv(){return "﻿"+[HEAD.map(csvCell).join(",")].concat(exportRows().map(function(n){return rowVals(n).map(csvCell).join(",")})).join("\r\n")}
+function exportCsv(){return "\uFEFF"+[HEAD.map(csvCell).join(",")].concat(exportRows().map(function(n){return rowVals(n).map(csvCell).join(",")})).join("\r\n")}
 function exportTsv(){var c=function(v){v=safe(v).replace(/[\t\r\n]+/g," ");return v.charAt(0)==='"'?'"'+v.replace(/"/g,'""')+'"':v};return [HEAD.join("\t")].concat(exportRows().map(function(n){return rowVals(n).map(c).join("\t")})).join("\n")}
 function doCsv(){
   var blob=new Blob([exportCsv()],{type:"text/csv;charset=utf-8"}), a=document.createElement("a");
@@ -349,14 +383,14 @@ async function doCopy(){
   catch(e){$("exMsg").textContent="Copy was blocked. Use Download CSV.";$("exMsg").className="msg err"}
 }
 async function doMarkDone(){
-  var ids=exportRows().filter(function(n){return !n.done}).map(function(n){return n.id}); if(!ids.length)return;
+  var ids=exportRows().filter(function(n){return n.state==="pending"}).map(function(n){return n.id}); if(!ids.length)return;
   $("exDone").disabled=true;
-  if(await setDone(ids,true))$("exMsg").textContent="Marked "+ids.length+" as done.";
+  if(await setStatus(ids,{done:true,needs_info:false}))$("exMsg").textContent="Marked "+ids.length+" as done.";
 }
 
 /* ---------- clerk: import ---------- */
 function parseDelim(text){
-  text=text.replace(/^﻿/,"");
+  text=text.replace(/^\uFEFF/,"");
   var first=text.split(/\r?\n/)[0];
   var delim=text.indexOf("\t")>=0?"\t":(first.indexOf(",")<0&&first.indexOf(";")>=0?";":","), rows=[], row=[], f="", q=false;
   for(var i=0;i<text.length;i++){
@@ -533,7 +567,7 @@ $("tabImport").addEventListener("click",function(){tab("Import")});
 $("tabAccess").addEventListener("click",function(){tab("Access")});
 $("tabBlocked").addEventListener("click",function(){tab("Blocked")});
 $("blkAdd").addEventListener("click",addBlocked);
-$("incDone").addEventListener("change",renderExport);
+$("incDone").addEventListener("change",renderExport); $("incInfo").addEventListener("change",renderExport);
 $("exCsv").addEventListener("click",doCsv); $("exCopy").addEventListener("click",doCopy); $("exDone").addEventListener("click",doMarkDone);
 $("impGo").addEventListener("click",doImport); $("accAdd").addEventListener("click",addUsers);
 /* Excel on Windows often saves CSV in an older encoding. If UTF-8 reading
@@ -541,7 +575,7 @@ $("impGo").addEventListener("click",doImport); $("accAdd").addEventListener("cli
 $("impFile").addEventListener("change",async function(e){
   var f=e.target.files&&e.target.files[0]; if(!f)return;
   var buf=await f.arrayBuffer(), t=new TextDecoder("utf-8").decode(buf);
-  if(t.indexOf("�")>=0)t=new TextDecoder("windows-1252").decode(buf);
+  if(t.indexOf("\uFFFD")>=0)t=new TextDecoder("windows-1252").decode(buf);
   $("impText").value=t;
 });
 ["q","sort","brgy"].forEach(function(id){$(id).addEventListener(id==="q"?"input":"change",render)});

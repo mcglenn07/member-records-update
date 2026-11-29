@@ -62,3 +62,10 @@ from (values
 ) as v(surname, first_name, barangay, text, by_name, by_email, done, age)
 join public.members m using (surname, first_name, barangay)
 where not exists (select 1 from public.notes n where n.member_id = m.id and n.text = v.text);
+
+-- One request a clerk sent back because it was incomplete.
+insert into public.notes (member_id, text, by_name, by_email, needs_info, clerk_note, created_at)
+select m.id, 'Change address', 'Liza Navarro', 'member@example.test', true, 'Which purok and street is the new address?', now() - interval '5 hours'
+from public.members m
+where m.surname = 'Garcia' and m.first_name = 'Miguel'
+  and not exists (select 1 from public.notes n where n.member_id = m.id and n.text = 'Change address');

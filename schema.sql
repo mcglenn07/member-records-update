@@ -38,6 +38,13 @@ create table if not exists public.notes (
 );
 create index if not exists notes_member_id_idx on public.notes (member_id);
 
+-- A clerk can send a request back ("needs more info") with a short reason the helper sees.
+alter table public.notes add column if not exists needs_info boolean not null default false;
+alter table public.notes add column if not exists clerk_note text not null default '';
+alter table public.notes drop constraint if exists notes_status_ok;
+alter table public.notes add constraint notes_status_ok
+  check (not (done and needs_info) and length(clerk_note) <= 300);
+
 -- Blocked emails cannot sign in or see anything, even if they are on app_users.
 create table if not exists public.blocked_emails (
   email text primary key check (email = lower(trim(email)) and email like '%_@_%'),
@@ -81,7 +88,7 @@ revoke all on public.members, public.app_users, public.notes, public.blocked_ema
 grant select, insert, update, delete on public.members to authenticated;
 grant select, delete on public.notes to authenticated;
 grant insert (member_id, text, by_name, by_email) on public.notes to authenticated;
-grant update (text, done) on public.notes to authenticated;
+grant update (text, done, needs_info, clerk_note) on public.notes to authenticated;
 grant select, insert, update, delete on public.app_users to authenticated;
 grant select, delete on public.blocked_emails to authenticated;
 grant insert (email, reason) on public.blocked_emails to authenticated;
@@ -122,7 +129,8 @@ create policy members_del  on public.members for delete to authenticated using (
 -- only clerks edit or delete.
 create policy notes_read on public.notes for select to authenticated using ((select public.is_allowed()));
 create policy notes_add  on public.notes for insert to authenticated
-  with check ((select public.is_allowed()) and by_email = (select public.current_email()) and done = false);
+  with check ((select public.is_allowed()) and by_email = (select public.current_email())
+              and done = false and needs_info = false and clerk_note = '');
 create policy notes_edit on public.notes for update to authenticated using ((select public.is_clerk())) with check ((select public.is_clerk()));
 create policy notes_del  on public.notes for delete to authenticated using ((select public.is_clerk()));
 

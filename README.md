@@ -76,6 +76,7 @@ You need a Google account, a GitHub account, and a Supabase account (sign up at 
 
 - **Staff**: search or pick a barangay, tap a name, write what needs updating and your name, tap **Save request**. Your name is remembered on that phone.
 - **Clerk**: **Clerk tools** > **Update requests** shows pending requests grouped by barangay and member. Use **Download CSV** (opens correctly in Excel, including ñ) or **Copy for Excel**. After updating the master records, tap **Mark shown as done**. Tick **Include requests already marked done** to see older ones.
+- **Incomplete request**: tap the member's name in **Update requests** (or open the member), tap **Needs more info**, write what is missing, and tap **Send back**. The helper sees your note on that member's page and can send a complete request. Tick **Include requests sent back for more info** to see these again. Use **Delete** only for spam or mistakes.
 - **Blocking someone**: **Clerk tools** > **Blocked**. Add their Google email (and a reason if you like) and tap **Block**. They lose access to the data right away, and a phone that is already signed in is cut off within an hour. Blocking wins even if the email is still on the sign-in list. Tap **Unblock** to undo. A clerk cannot block their own email.
 
 ## Good to know
@@ -96,7 +97,7 @@ This runs a stand-in for Supabase in Docker, so you can try everything without t
    bash local/start.sh
    ```
 
-   It creates a fresh database, loads `schema.sql` and `seed.sql`, and runs 55 access-rule tests. Every line should start with `PASS`.
+   It creates a fresh database, loads `schema.sql` and `seed.sql`, and runs 62 access-rule tests. Every line should start with `PASS`.
 3. Run:
 
    ```bash
